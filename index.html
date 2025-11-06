@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análisis Fudo - Sistema Integrado</title>
+    
+    <!-- CDN Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/hammer.js/2.0.8/hammer.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-zoom/2.0.1/chartjs-plugin-zoom.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/dayjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/utc.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/timezone.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/isoWeek.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.10/plugin/customParseFormat.js"></script>
+    <script src="https://unpkg.com/simple-statistics@7.8.0/dist/simple-statistics.min.js"></script>
+    
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <h1>📊 Análisis Fudo - Sistema Integrado</h1>
+            <div class="header-controls">
+                <select id="modeSelector">
+                    <option value="fudo">Modo Fudo (Multi-hoja)</option>
+                    <option value="simple">Modo Simple (Una hoja)</option>
+                </select>
+                <select id="timezone">
+                    <option value="America/Santiago" selected>Santiago</option>
+                    <option value="UTC">UTC</option>
+                    <option value="America/New_York">New York</option>
+                    <option value="America/Mexico_City">Ciudad de México</option>
+                    <option value="Europe/Madrid">Madrid</option>
+                </select>
+                <input type="text" id="currency" value="$" maxlength="3" placeholder="Moneda">
+            </div>
+        </header>
+
+        <div class="main-layout">
+            <!-- Sidebar Izquierda: Control Panel -->
+            <aside class="sidebar-left">
+                <!-- File Upload -->
+                <section class="panel">
+                    <h3>📁 Cargar Archivo</h3>
+                    <div id="dropZone" class="drop-zone">
+                        <p>Arrastra un archivo aquí o</p>
+                        <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsm,.csv">
+                        <label for="fileInput" class="file-label">Seleccionar archivo</label>
+                    </div>
+                    <div id="fileStatus" class="hidden"></div>
+                </section>
+
+                <!-- Sheet Status -->
+                <section id="sheetStatusPanel" class="panel hidden">
+                    <h3>📋 Estado de Hojas</h3>
+                    <div id="sheetStatusList"></div>
+                    <button id="btnProcessSheets" class="btn-primary">Procesar Hojas</button>
+                </section>
+
+                <!-- Column Mapping -->
+                <section id="mappingPanel" class="panel hidden">
+                    <h3>🔗 Mapeo de Columnas</h3>
+                    <div class="mapping-tabs">
+                        <div id="mappingTabButtons"></div>
+                    </div>
+                    <div id="mappingContent"></div>
+                    <div class="mapping-actions">
+                        <button id="btnSaveMapping" class="btn-secondary">💾 Guardar Perfil</button>
+                        <button id="btnLoadMapping" class="btn-secondary">📂 Cargar Perfil</button>
+                        <button id="btnApplyMapping" class="btn-primary">✅ Aplicar Mapeo</button>
+                    </div>
+                </section>
+
+                <!-- Data Quality -->
+                <section id="qualityPanel" class="panel hidden">
+                    <h3>🔍 Calidad de Datos</h3>
+                    <div id="qualityMetrics"></div>
+                </section>
+
+                <!-- Filters -->
+                <section id="filterPanel" class="panel hidden">
+                    <h3>🎯 Filtros</h3>
+                    <div class="filter-grid">
+                        <label>Desde: <input type="date" id="dateFrom"></label>
+                        <label>Hasta: <input type="date" id="dateTo"></label>
+                        <label>Agrupar: 
+                            <select id="groupBy">
+                                <option value="day">Día</option>
+                                <option value="week">Semana</option>
+                                <option value="month">Mes</option>
+                            </select>
+                        </label>
+                        <label>Categoría: <select id="filterCategory"><option value="">Todas</option></select></label>
+                        <label>Sucursal: <select id="filterBranch"><option value="">Todas</option></select></label>
+                        <label>Top N: <input type="number" id="topN" value="10" min="1" max="50"></label>
+                    </div>
+                    <button id="btnApplyFilters" class="btn-primary">Aplicar Filtros</button>
+                </section>
+
+                <!-- KPIs -->
+                <section id="kpiPanel" class="panel hidden">
+                    <h3>📈 KPIs</h3>
+                    <div class="kpi-grid">
+                        <div class="kpi-card">
+                            <span class="kpi-label">Ingresos</span>
+                            <span class="kpi-value" id="kpiRevenue">-</span>
+                        </div>
+                        <div class="kpi-card">
+                            <span class="kpi-label">Coste</span>
+                            <span class="kpi-value" id="kpiCost">-</span>
+                        </div>
+                        <div class="kpi-card">
+                            <span class="kpi-label">Margen</span>
+                            <span class="kpi-value" id="kpiMargin">-</span>
+                            <span class="kpi-sub" id="kpiMarginPct">-</span>
+                        </div>
+                        <div class="kpi-card">
+                            <span class="kpi-label">Tickets</span>
+                            <span class="kpi-value" id="kpiTickets">-</span>
+                        </div>
+                        <div class="kpi-card">
+                            <span class="kpi-label">Ticket Promedio</span>
+                            <span class="kpi-value" id="kpiAOV">-</span>
+                        </div>
+                        <div class="kpi-card">
+                            <span class="kpi-label">UPT</span>
+                            <span class="kpi-value" id="kpiUPT">-</span>
+                        </div>
+                        <div class="kpi-card">
+                            <span class="kpi-label">Crecimiento</span>
+                            <span class="kpi-value" id="kpiGrowth">-</span>
+                        </div>
+                    </div>
+                    <button id="btnExportKPIs" class="btn-secondary">📥 Exportar KPIs</button>
+                </section>
+            </aside>
+
+            <!-- Centro: Charts -->
+            <main class="main-content">
+                <div id="welcomeScreen" class="welcome">
+                    <h2>Bienvenido al Sistema de Análisis Fudo</h2>
+                    <p>Carga un archivo Excel con múltiples hojas o CSV para comenzar</p>
+                    <div class="supported-sheets">
+                        <h4>Hojas soportadas:</h4>
+                        <ul>
+                            <li>✅ Ventas (líneas de detalle)</li>
+                            <li>✅ Adiciones / Modificadores</li>
+                            <li>✅ Pagos</li>
+                            <li>✅ Descuentos</li>
+                            <li>✅ Productos (catálogo)</li>
+                            <li>✅ Más Información</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div id="chartsContainer" class="charts-container hidden">
+                    <div class="chart-card">
+                        <div class="chart-header">
+                            <h3>📈 Ingresos por Periodo</h3>
+                            <button class="btn-export" data-chart="revenue">PNG</button>
+                        </div>
+                        <canvas id="chartRevenue"></canvas>
+                    </div>
+                    
+                    <div class="chart-card">
+                        <div class="chart-header">
+                            <h3>🏆 Top Productos</h3>
+                            <button class="btn-export" data-chart="products">PNG</button>
+                        </div>
+                        <canvas id="chartProducts"></canvas>
+                    </div>
+                    
+                    <div class="chart-card">
+                        <div class="chart-header">
+                            <h3>📊 Categorías</h3>
+                            <button class="btn-export" data-chart="categories">PNG</button>
+                        </div>
+                        <canvas id="chartCategories"></canvas>
+                    </div>
+                    
+                    <div class="chart-card">
+                        <div class="chart-header">
+                            <h3>🔍 Precio vs Cantidad</h3>
+                            <button class="btn-export" data-chart="scatter">PNG</button>
+                        </div>
+                        <canvas id="chartScatter"></canvas>
+                    </div>
+                </div>
+            </main>
+
+            <!-- Sidebar Derecha: Chat -->
+            <aside class="sidebar-right">
+                <section class="chat-panel">
+                    <h3>💬 Asistente</h3>
+                    <div id="chatMessages" class="chat-messages">
+                        <div class="chat-msg bot">
+                            Hola! Soy tu asistente. Carga un archivo para comenzar el análisis.
+                        </div>
+                    </div>
+                    <div class="quick-actions">
+                        <button class="quick-btn" data-intent="today">Hoy</button>
+                        <button class="quick-btn" data-intent="week">Semana</button>
+                        <button class="quick-btn" data-intent="top">Top 10</button>
+                        <button class="quick-btn" data-intent="margin">Margen</button>
+                        <button class="quick-btn" data-intent="compare">Comparar</button>
+                    </div>
+                    <div class="chat-input">
+                        <input type="text" id="chatInput" placeholder="Escribe tu pregunta...">
+                        <button id="chatSend">➤</button>
+                    </div>
+                </section>
+            </aside>
+        </div>
+    </div>
+
+    <!-- Modal for column mapping preview -->
+    <div id="previewModal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Vista Previa de Datos</h3>
+                <button class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="previewTable"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
